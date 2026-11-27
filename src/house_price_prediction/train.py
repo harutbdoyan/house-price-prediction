@@ -106,16 +106,16 @@ def _linear_preprocessor() -> ColumnTransformer:
                     ("scale", StandardScaler())])
     cat = Pipeline([("impute", SimpleImputer(strategy="constant", fill_value="Missing")),
                     ("onehot", OneHotEncoder(handle_unknown="infrequent_if_exist",
-                                             min_frequency=10, sparse_output=False))])
+                                            min_frequency=10, sparse_output=False))])
     return ColumnTransformer([("num", num, num_sel), ("cat", cat, cat_sel)],
-                             verbose_feature_names_out=False)
+                            verbose_feature_names_out=False)
 
 
 def _tree_preprocessor() -> ColumnTransformer:
     cat = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=np.nan,
-                         encoded_missing_value=np.nan)
+                        encoded_missing_value=np.nan)
     return ColumnTransformer([("num", "passthrough", num_sel), ("cat", cat, cat_sel)],
-                             verbose_feature_names_out=False)
+                            verbose_feature_names_out=False)
 
 
 def uses_log_target(y_train: pd.Series) -> bool:
@@ -185,18 +185,18 @@ def main() -> None:
 
     cv = KFold(n_splits=5, shuffle=True, random_state=SEED)
     scoring = {"rmse": "neg_root_mean_squared_error", "mae": "neg_mean_absolute_error",
-               "r2": "r2", "mape": "neg_mean_absolute_percentage_error"}
+                "r2": "r2", "mape": "neg_mean_absolute_percentage_error"}
 
     rows = []
     for name, model in models.items():
         res = cross_validate(model, X_train, y_train, cv=cv, scoring=scoring,
-                             return_train_score=True, n_jobs=-1)
+                            return_train_score=True, n_jobs=-1)
         rows.append({"model": name,
-                     "cv_rmse": -res["test_rmse"].mean(), "cv_rmse_std": res["test_rmse"].std(),
-                     "train_rmse": -res["train_rmse"].mean(),
-                     "cv_mae": -res["test_mae"].mean(), "cv_r2": res["test_r2"].mean(),
+                    "cv_rmse": -res["test_rmse"].mean(), "cv_rmse_std": res["test_rmse"].std(),
+                    "train_rmse": -res["train_rmse"].mean(),
+                    "cv_mae": -res["test_mae"].mean(), "cv_r2": res["test_r2"].mean(),
                      "mape": -res["test_mape"].mean() * 100,
-                     "fit_time_s": res["fit_time"].mean()})
+                    "fit_time_s": res["fit_time"].mean()})
 
     cv_table = pd.DataFrame(rows).sort_values("cv_rmse").round(3)
     cv_table["gap_train_cv"] = (cv_table["cv_rmse"] - cv_table["train_rmse"]).round(1)
@@ -212,17 +212,17 @@ def main() -> None:
                             "cv_rmse": -ridge_search.best_score_, "params": ridge_search.best_params_}
 
     space = {p + "learning_rate": loguniform(0.01, 0.3),
-             p + "max_leaf_nodes": randint(8, 65),
-             p + "min_samples_leaf": randint(5, 101),
-             p + "l2_regularization": loguniform(1e-4, 10),
-             p + "max_features": uniform(0.3, 0.7),
-             p + "max_iter": randint(200, 1001)}
+            p + "max_leaf_nodes": randint(8, 65),
+            p + "min_samples_leaf": randint(5, 101),
+            p + "l2_regularization": loguniform(1e-4, 10),
+            p + "max_features": uniform(0.3, 0.7),
+            p + "max_iter": randint(200, 1001)}
     hgb_search = RandomizedSearchCV(models["hist_gb"], space, n_iter=8, cv=cv,
                                     scoring="neg_root_mean_squared_error",
                                     random_state=SEED, n_jobs=-1, return_train_score=True)
     hgb_search.fit(X_train, y_train)
     tuned["hgb_random"] = {"estimator": hgb_search.best_estimator_,
-                           "cv_rmse": -hgb_search.best_score_, "params": hgb_search.best_params_}
+                            "cv_rmse": -hgb_search.best_score_, "params": hgb_search.best_params_}
 
     best_name = min(tuned, key=lambda k: tuned[k]["cv_rmse"])
     final = tuned[best_name]["estimator"]
@@ -250,12 +250,12 @@ def main() -> None:
             "rmse_improvement_over_baseline": improvement, "success": success,
             "cv_table": cv_table.to_dict(orient="records"),
             "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__,
-                         "pandas": pd.__version__, "numpy": np.__version__}}
+                        "pandas": pd.__version__, "numpy": np.__version__}}
     METADATA_PATH.write_text(json.dumps(meta, indent=2, default=_json_default, allow_nan=False))
     write_fingerprint()
     print(f"Saved model (reload check passed) and reports to {MODEL_DIR.resolve()}")
     print(f"Final: {best_name} | test RMSE {test['RMSE']:,.0f} USD | R2 {test['R2']:.3f} | "
-          f"{improvement:.0%} better than baseline")
+            f"{improvement:.0%} better than baseline")
 
 
 if __name__ == "__main__":
