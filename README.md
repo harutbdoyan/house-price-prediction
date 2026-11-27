@@ -35,8 +35,13 @@ cross-validation results and hyperparameters are in
 
 The app lets you describe a house (neighborhood, quality, floor areas, rooms, garage,
 age) and returns an estimated price, the model's typical error, and where that price
-sits among all Ames sales. Columns not shown in the sidebar are set to their median
-or most common value. A second tab shows test-set and cross-validation metrics.
+sits among all Ames sales. A second tab shows test-set and cross-validation metrics.
+
+Columns not shown in the sidebar are set to their median or most common value, where
+"none" counts as a value (the typical house has no pool or fence). Related columns
+follow the inputs: choosing no garage also clears garage type, finish, quality and
+year; no fireplaces clears fireplace quality; the basement area sets the finished and
+unfinished basement areas; and the sale year is never before the build year.
 
 Run it locally:
 
@@ -44,17 +49,20 @@ Run it locally:
 uv run streamlit run streamlit_app.py
 ```
 
-If no trained model exists yet, the app trains one on first start (about 30 seconds
-locally) and caches it.
+If there is no saved model, or it was built from different training code,
+hyperparameters or scikit-learn version, the app refits the final model with the
+hyperparameters recorded in `model/metadata.json`. That takes a few seconds, gives
+exactly the same model as a full training run, and never rewrites the metadata.
 
 ### Deploy to Streamlit Community Cloud
 
 1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub.
 2. Click **Create app** and pick this repository, branch `main`, and main file
    `streamlit_app.py`.
-3. Under **Advanced settings**, choose Python 3.12 or newer.
+3. Under **Advanced settings**, choose Python 3.14 if it's offered (it matches
+   `.python-version`); otherwise 3.12 or 3.13. The lockfile supports all three.
 4. Click **Deploy**. Dependencies are installed from `uv.lock`, and the first start
-   trains the model (a minute or two on the free tier).
+   fits the model in a few seconds.
 
 Every push to `main` redeploys the app.
 
@@ -73,7 +81,7 @@ uv run house-price-predict      # predict one held-out house with the saved mode
 ```
 streamlit_app.py                   Streamlit app
 src/house_price_prediction/
-    train.py                       feature engineering, model comparison, tuning
+    train.py                       feature engineering, model comparison, tuning, refit
     inference.py                   data/model loading and building app inputs
     predict.py                     CLI: predict a held-out example
 data/house_prices.csv              Ames housing data (1,460 rows)
@@ -84,7 +92,8 @@ tests/                             unit tests and a headless app test
 ```
 
 The trained model (`model/final_model.joblib`) is not committed. Training is
-deterministic, so it can always be rebuilt from the code.
+deterministic, so it can always be rebuilt from the code: run the full experiment
+with `uv run house-price-prediction`, or let the app refit just the final model.
 
 ## Development
 
@@ -93,8 +102,9 @@ uv run ruff check .
 uv run pytest
 ```
 
-CI runs both on every push and pull request. The app test runs the full Streamlit
-app headlessly, including training the model from scratch.
+CI runs both on Python 3.12 and 3.14 for every push and pull request. The tests
+cover feature engineering, the app's input handling, refitting stale or missing
+models, and the full Streamlit app run headlessly.
 
 ## Data
 

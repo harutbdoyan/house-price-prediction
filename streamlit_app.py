@@ -3,9 +3,19 @@
 Run locally with `uv run streamlit run streamlit_app.py`.
 """
 
+import os
+import sys
+from pathlib import Path
+
 import altair as alt
 import pandas as pd
 import streamlit as st
+
+# Use this checkout's code, data and model however (or whether) the package is
+# installed, so hosting platforms that only install dependencies still work.
+APP_DIR = Path(__file__).resolve().parent
+os.environ.setdefault("HPP_PROJECT_ROOT", str(APP_DIR))
+sys.path.insert(0, str(APP_DIR / "src"))
 
 from house_price_prediction.inference import (
     build_input,
@@ -35,7 +45,7 @@ def get_data():
     return load_features()
 
 
-@st.cache_resource(show_spinner="Training the model for the first time (about a minute)...")
+@st.cache_resource(show_spinner="Preparing the model (a few seconds on first start)...")
 def get_model():
     return load_or_train_model()
 
@@ -49,6 +59,13 @@ X, y = get_data()
 model = get_model()
 meta = get_metadata()
 test = meta["test_metrics"]
+
+TUNED_MODELS = {
+    "hgb_random": ("HistGradientBoosting", "HistGradientBoostingRegressor", "randomized search"),
+    "ridge_tuned": ("Ridge regression", "Ridge", "grid search over alpha"),
+}
+model_label, model_class, model_search = TUNED_MODELS.get(
+    meta["model"], (meta["model"], meta["model"], "hyperparameter search"))
 
 
 def options(col: str, labels: dict) -> list[str]:
@@ -92,9 +109,13 @@ with st.sidebar:
     fireplaces = st.slider("Fireplaces", 0, 3, median_int("Fireplaces"))
 
     st.subheader("Age")
-    year_built = st.slider("Year built", 1870, 2010, median_int("YearBuilt"))
-    year_remod = st.slider("Year last remodeled", max(1950, year_built), 2010,
-                           max(median_int("YearRemodAdd"), year_built, 1950))
+    year_built = st.slider("Year built", 1870, 2010, median_int("YearBuilt"), key="year_built")
+    year_remod = st.slider("Year last remodeled", 1950, 2010, median_int("YearRemodAdd"),
+                           key="year_remod",
+                           help="The dataset records 1950 for houses never remodeled before then.")
+    if year_remod < year_built:
+        year_remod = year_built
+        st.caption(f"Remodel year can't be before the build year, so {year_built} is used.")
 
 house = build_input(
     X,
@@ -118,8 +139,8 @@ mae = test["MAE"]
 # ---------------------------------------------------------------- main page
 st.title("🏠 Ames House Price Estimator")
 st.write(
-    "Estimate the sale price of a house in Ames, Iowa, with a gradient-boosting model "
-    "trained on 1,460 home sales from 2006–2010."
+    f"Estimate the sale price of a house in Ames, Iowa, with a {model_label} model trained "
+    f"on {meta['n_train']:,} home sales from 2006–2010 and tested on {meta['n_test']} more."
 )
 
 estimate_tab, model_tab, about_tab = st.tabs(["Estimate", "Model performance", "About"])
@@ -129,12 +150,13 @@ with estimate_tab:
     c1.metric("Estimated sale price", f"${price:,.0f}")
     c2.metric("Typical error (MAE)", f"± ${mae:,.0f}")
     pct = (y < price).mean()
-    c3.metric("Pricier than", f"{pct:.0%}", help="Share of the 1,460 Ames sales in the dataset "
+    c3.metric("Pricier than", f"{pct:.0%}", help=f"Share of the {len(y):,} Ames sales in the dataset "
               "that sold for less than this estimate.")
 
     st.caption(
-        f"Half of the model's test-set errors were under ${test['MedAE']:,.0f}; "
-        f"the average error was ${mae:,.0f} ({test['MAPE']:.0%} of the price)."
+        f"On the test set, half of the errors were under ${test['MedAE']:,.0f} and the "
+        f"average error was ${mae:,.0f}. In relative terms, estimates were off by "
+        f"{test['MAPE']:.0%} of the sale price on average (MAPE)."
     )
 
     hist = (
@@ -184,21 +206,29 @@ with model_tab:
                          "CV R²": "{:.3f}"}),
         hide_index=True, width="stretch",
     )
-    st.caption("The two strongest families were then tuned; the tuned HistGradientBoosting "
-               "model won and is the one used here.")
+    tuned = meta["cv_rmse_by_candidate"]
+    st.caption(
+        "Ridge (grid search over alpha) and HistGradientBoosting (randomized search) were "
+        "then tuned. Tuned CV RMSE: "
+        + ", ".join(f"{TUNED_MODELS.get(k, (k,))[0]} {v:,.0f}" for k, v in tuned.items())
+        + f". The lower one, {model_label}, is the model used here."
+    )
 
 with about_tab:
+    target = "log-transformed prices" if meta["log_target"] else "prices"
     st.markdown(
-        """
+        f"""
 **How it works.** The model is a scikit-learn pipeline: a few engineered features
-(total floor area, house age, years since remodel, total bathrooms), ordinal
-encoding of categorical columns, and a `HistGradientBoostingRegressor` trained on
-log-transformed prices. Hyperparameters were chosen with randomized search and
-5-fold cross-validation.
+(total floor area, house age, years since remodel, total bathrooms), encoding of
+categorical columns, and a `{model_class}` trained on {target}. Hyperparameters were
+chosen with {model_search} and 5-fold cross-validation on the {meta['n_train']:,}
+training houses.
 
 **Inputs.** The dataset has 79 descriptive columns. The sidebar exposes the ones
-that matter most; every other column is set to its median (numbers) or most common
-value (categories) across the dataset.
+that matter most. Every other column is set to its median (numbers) or most common
+value (categories, where "none" counts, so the typical house has no pool or fence).
+Related columns follow your inputs: for example, no garage also means no garage type
+or quality, and no basement means no finished basement area.
 
 **Limits.** Prices are from 2006–2010 sales in Ames, Iowa, and are not adjusted for
 inflation. Estimates for houses unlike anything in the data (for example, very large

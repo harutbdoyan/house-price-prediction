@@ -230,3 +230,6 @@ __marimo__/
 
 # Trained model artifact (regenerate with `uv run house-price-prediction`)
 model/*.joblib
+
+# Fingerprint of the saved model (see inference.model_fingerprint)
+model/*.fingerprint
