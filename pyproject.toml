@@ -1,0 +1,39 @@
+[project]
+name = "house-price-prediction"
+version = "0.1.0"
+description = "Train and evaluate regression models that predict Ames house sale prices."
+readme = "README.md"
+authors = [
+    { name = "harutbdo", email = "harut.bdo116@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "joblib>=1.5.0",
+    "numpy>=2.5.5",
+    "pandas>=3.1.1",
+    "scikit-learn>=1.9.1",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+house-price-prediction = "house_price_prediction.train:main"
+house-price-predict = "house_price_prediction.predict:main"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["main.ipynb"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
