@@ -2,7 +2,10 @@
 
 [![CI](https://github.com/harutbdoyan/house-price-prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/harutbdoyan/house-price-prediction/actions/workflows/ci.yml)
 
-Train and evaluate regression models for the Ames housing dataset.
+Predict house sale prices in Ames, Iowa, with a tuned gradient-boosting model, and
+try it in an interactive Streamlit app.
+
+![Streamlit app: house inputs in the sidebar, the estimated price, and where it falls among Ames sales](docs/app-screenshot.jpg)
 
 ## Results
 
@@ -17,43 +20,84 @@ The final model cuts RMSE by **68%** compared with the median baseline. Full
 cross-validation results and hyperparameters are in
 [`model/metadata.json`](model/metadata.json).
 
-## Project layout
+## How it works
 
-```
-data/house_prices.csv              Ames housing data (1,460 rows)
-src/house_price_prediction/
-    train.py                       feature engineering, model comparison, tuning
-    predict.py                     predicts a held-out example with the saved model
-main.ipynb                         exploratory analysis
-model/metadata.json                metrics from the last training run
-tests/                             unit tests
+1. **Features.** Starts from the dataset's 79 columns and adds total floor area,
+   house age, years since remodel, and total bathrooms.
+2. **Model comparison.** Median baseline, linear regression, Ridge, LassoCV, random
+   forest, and HistGradientBoosting, each scored with 5-fold cross-validation. Prices
+   are right-skewed, so models are trained on `log1p(price)`.
+3. **Tuning.** Ridge (grid search over alpha) and HistGradientBoosting (randomized
+   search) are tuned; the one with the lower CV RMSE is evaluated once on the test set
+   and saved.
+
+## Streamlit app
+
+The app lets you describe a house (neighborhood, quality, floor areas, rooms, garage,
+age) and returns an estimated price, the model's typical error, and where that price
+sits among all Ames sales. Columns not shown in the sidebar are set to their median
+or most common value. A second tab shows test-set and cross-validation metrics.
+
+Run it locally:
+
+```bash
+uv run streamlit run streamlit_app.py
 ```
 
-## Run
+If no trained model exists yet, the app trains one on first start (about 30 seconds
+locally) and caches it.
+
+### Deploy to Streamlit Community Cloud
+
+1. Sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub.
+2. Click **Create app** and pick this repository, branch `main`, and main file
+   `streamlit_app.py`.
+3. Under **Advanced settings**, choose Python 3.12 or newer.
+4. Click **Deploy**. Dependencies are installed from `uv.lock`, and the first start
+   trains the model (a minute or two on the free tier).
+
+Every push to `main` redeploys the app.
+
+## Command-line usage
 
 Requires [uv](https://docs.astral.sh/uv/). From the project root:
 
 ```bash
 uv sync
-uv run house-price-prediction
-uv run house-price-predict
+uv run house-price-prediction   # train, evaluate, save model + metadata to model/
+uv run house-price-predict      # predict one held-out house with the saved model
 ```
 
-The training command reads `data/house_prices.csv` and writes the trained model
-(`model/final_model.joblib`, not committed) and evaluation metadata to `model/`.
-Run it before the sample prediction command; the latter predicts a held-out
-example from the dataset.
+## Project layout
+
+```
+streamlit_app.py                   Streamlit app
+src/house_price_prediction/
+    train.py                       feature engineering, model comparison, tuning
+    inference.py                   data/model loading and building app inputs
+    predict.py                     CLI: predict a held-out example
+data/house_prices.csv              Ames housing data (1,460 rows)
+model/metadata.json                metrics from the last training run
+main.ipynb                         exploratory analysis
+tests/                             unit tests and a headless app test
+.github/workflows/ci.yml           lint + tests on every push and PR
+```
+
+The trained model (`model/final_model.joblib`) is not committed. Training is
+deterministic, so it can always be rebuilt from the code.
 
 ## Development
 
 ```bash
-uv run ruff check src tests
+uv run ruff check .
 uv run pytest
 ```
 
-CI runs both on every push and pull request.
+CI runs both on every push and pull request. The app test runs the full Streamlit
+app headlessly, including training the model from scratch.
 
 ## Data
 
-Based on the Ames Housing dataset (Dean De Cock, 2011), as distributed in the
-Kaggle competition *House Prices: Advanced Regression Techniques*.
+Ames Housing dataset (Dean De Cock, 2011), as distributed in the Kaggle competition
+*House Prices: Advanced Regression Techniques*. Prices are 2006–2010 sales and are
+not adjusted for inflation.
